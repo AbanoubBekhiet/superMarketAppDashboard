@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link2, LocateFixed, Map as MapIcon, MapPin, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Link2, LocateFixed, Map as MapIcon, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { legacyCreateColumnHelper, type LegacyColumnDef } from '@tanstack/react-table/legacy';
 import { useForm } from 'react-hook-form';
@@ -56,6 +56,7 @@ export function CustomersPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
   const [selectedCustomer, setSelectedCustomer] = useState<User | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<User | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState<User | null>(null);
 
@@ -559,7 +560,10 @@ export function CustomersPage() {
       {/* Customer Orders History Modal */}
       <Modal
         open={selectedCustomer !== null}
-        onClose={() => setSelectedCustomer(null)}
+        onClose={() => {
+          setSelectedCustomer(null);
+          setExpandedOrderId(null);
+        }}
         title={
           selectedCustomer
             ? `${STRINGS.customers.historyModalTitle} — ${selectedCustomer.name}`
@@ -613,26 +617,124 @@ export function CustomersPage() {
             ) : customerOrders.length === 0 ? (
               <EmptyState title={STRINGS.customers.noOrdersForCustomer} />
             ) : (
-              <div className="divide-y divide-outline-subtle border border-outline-subtle rounded-md px-md">
-                {customerOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="py-md flex items-center justify-between gap-md"
-                  >
-                    <div className="flex flex-col gap-xs">
-                      <span dir="ltr" className="inline-block font-title text-title-sm text-on-surface tabular-nums">
-                        {order.code || `#${order.id.slice(0, 8)}`}
-                      </span>
-                      <span className="font-body text-body-sm text-on-surface-subtle">
-                        {formatShortDate(order.createdAt)} •{' '}
-                        {STRINGS.orders.statusLabels[order.status]}
-                      </span>
+              <div className="divide-y divide-outline-subtle border border-outline-subtle rounded-md px-md max-h-[52vh] overflow-y-auto">
+                {customerOrders.map((order) => {
+                  const isExpanded = expandedOrderId === order.id;
+                  return (
+                    <div key={order.id} className="py-md flex flex-col gap-sm">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOrderId((prev) => (prev === order.id ? null : order.id))
+                        }
+                        className="w-full text-start flex items-center justify-between gap-md hover:opacity-85 transition-opacity"
+                      >
+                        <div className="flex flex-col gap-xs min-w-0">
+                          <div className="flex items-center gap-xs flex-wrap">
+                            <span
+                              dir="ltr"
+                              className="inline-block font-title text-title-sm text-on-surface tabular-nums"
+                            >
+                              {order.code || `#${order.id.slice(0, 8)}`}
+                            </span>
+                            <Badge variant={order.status === 'cancelled' ? 'error' : 'mint'}>
+                              {STRINGS.orders.statusLabels[order.status]}
+                            </Badge>
+                          </div>
+                          <span className="font-body text-body-sm text-on-surface-subtle">
+                            {formatShortDate(order.createdAt)} • {formatNumber(order.itemsCount)}{' '}
+                            {STRINGS.activeCarts.itemsSuffix}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-xs shrink-0">
+                          <span className="font-headline text-title-sm text-primary tabular-nums">
+                            {formatCurrency(order.total)}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4 text-primary" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-on-surface-muted" aria-hidden="true" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded ? (
+                        <div className="pt-sm border-t border-outline-subtle flex flex-col gap-sm">
+                          <span className="font-body text-body-sm text-on-surface-muted">
+                            {STRINGS.orders.customerAddress}:{' '}
+                            <ResolvedAddressText
+                              latitude={order.customerLatitude}
+                              longitude={order.customerLongitude}
+                              fallback={order.customerAddress || order.customerArea}
+                              className="font-body text-body-sm text-on-surface"
+                            />
+                          </span>
+
+                          <div className="flex flex-col gap-xs">
+                            {order.items.map((item, idx) => (
+                              <div
+                                key={`${item.productId}-${idx}`}
+                                className="p-sm rounded-md border border-outline-subtle bg-surface flex items-center justify-between gap-sm"
+                              >
+                                <div className="flex items-center gap-sm min-w-0">
+                                  <img
+                                    src={getImageUrl(item.imageKey)}
+                                    alt={item.name}
+                                    className="w-9 h-9 rounded object-cover bg-surface-card border border-outline-subtle shrink-0"
+                                  />
+                                  <div className="flex flex-col min-w-0">
+                                    <span className="font-title text-title-sm text-on-surface truncate">
+                                      {item.name}
+                                    </span>
+                                    <span className="font-body text-body-sm text-on-surface-subtle tabular-nums">
+                                      {formatNumber(item.quantity)} × {formatCurrency(item.unitPrice)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="font-headline text-title-sm text-primary tabular-nums shrink-0">
+                                  {formatCurrency(item.unitPrice * item.quantity)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="p-sm rounded-md bg-surface border border-outline-subtle flex flex-col gap-xs text-body-sm">
+                            <div className="flex items-center justify-between">
+                              <span className="text-on-surface-muted">المجموع الفرعي</span>
+                              <span className="font-title tabular-nums">
+                                {formatCurrency(order.subtotal)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-on-surface-muted">رسوم التوصيل</span>
+                              <span className="font-title tabular-nums">
+                                {order.deliveryFee === 0 ? 'مجاني' : formatCurrency(order.deliveryFee)}
+                              </span>
+                            </div>
+                            {order.discount > 0 ? (
+                              <div className="flex items-center justify-between text-primary">
+                                <span>
+                                  خصم كوبون{order.promoCode ? ` (${order.promoCode})` : ''}
+                                </span>
+                                <span className="font-title tabular-nums">
+                                  - {formatCurrency(order.discount)}
+                                </span>
+                              </div>
+                            ) : null}
+                            <div className="flex items-center justify-between pt-xs border-t border-outline-subtle">
+                              <span className="font-headline text-title-sm text-on-surface">
+                                {STRINGS.orders.columns.total}
+                              </span>
+                              <span className="font-headline text-title-md text-primary tabular-nums">
+                                {formatCurrency(order.total)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                    <span className="font-headline text-title-sm text-primary tabular-nums">
-                      {formatCurrency(order.total)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
