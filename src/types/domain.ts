@@ -20,6 +20,8 @@ export interface User {
   isActive: boolean;
   avatarKey?: string;
   area: string;
+  storeName?: string | null;
+  manualAddress?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   ordersCount: number;
@@ -251,6 +253,15 @@ export interface NotificationItem {
   isRead: boolean;
   type: 'order_update' | 'promotion' | 'system' | 'admin_alert';
   dataPayload?: string | null;
+}
+
+export interface ServiceArea {
+  id: string;
+  name: string;
+  minItemsCount: number;
+  minOrderTotal: number;
+  isActive: boolean;
+  createdAt?: string;
 }
 
 export interface ActivityItem {

@@ -79,7 +79,7 @@ export const STRINGS = {
   overview: {
     pageTitle: 'نظرة عامة على المتجر',
     searchPlaceholder: 'ابحث برقم الطلب، المنتج، أو العميل...',
-    totalRevenue: 'إجمالي الإيرادات',
+    totalRevenue: 'إجمالي إيرادات هذا الشهر',
     comparedLastMonth: 'مقارنة بالشهر الماضي',
     activeOrders: 'الطلبات النشطة',
     pendingSuffix: 'قيد الانتظار',

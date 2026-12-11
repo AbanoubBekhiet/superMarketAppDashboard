@@ -2,7 +2,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { sanitizePublicEmail } from '@/lib/phoneAuth';
+import { formatLocalPhone, sanitizePublicEmail } from '@/lib/phoneAuth';
 import { queryClient } from '@/lib/queryClient';
 import { firebaseAuth, firestoreDb } from '@/services/firebase/app';
 import type { AuthSession, User, UserRole } from '@/types/domain';
@@ -77,7 +77,7 @@ export const useWebAuthStore = create<WebAuthState>()(
                   id: fbUser.uid,
                   firebaseUid: fbUser.uid,
                   name: profile.fullName,
-                  phone: profile.phone ?? '',
+                  phone: formatLocalPhone(profile.phone),
                   email: sanitizePublicEmail(profile.email ?? fbUser.email),
                   role: profile.role,
                   status: 'active',

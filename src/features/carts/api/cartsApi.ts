@@ -1,4 +1,5 @@
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
+import { formatLocalPhone } from '@/lib/phoneAuth';
 import { firestoreDb } from '@/services/firebase/app';
 import type { ActiveCart, CartItem } from '@/types/domain';
 
@@ -32,7 +33,7 @@ export async function fetchActiveCarts(search = ''): Promise<ActiveCart[]> {
       return {
         userId: data.userId ?? d.id,
         customerName: data.customerName ?? 'عميل طازج',
-        customerPhone: data.customerPhone ?? '',
+        customerPhone: formatLocalPhone(data.customerPhone ?? ''),
         customerArea: data.customerArea ?? '',
         items,
         itemsCount,
@@ -52,4 +53,44 @@ export async function fetchActiveCarts(search = ''): Promise<ActiveCart[]> {
       c.customerArea.toLowerCase().includes(q) ||
       c.items.some((item) => item.name.toLowerCase().includes(q)),
   );
+}
+
+export interface CartOwnerMeta {
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  customerArea: string;
+}
+
+export async function staffUpdateCustomerCart(
+  owner: CartOwnerMeta,
+  items: CartItem[],
+): Promise<void> {
+  const sanitized = items
+    .filter((i) => i.productId && i.quantity > 0)
+    .map((i) => ({
+      productId: i.productId,
+      weightOptionId: i.weightOptionId ?? null,
+      name: i.name,
+      imageKey: i.imageKey || 'local://logo',
+      unitLabel: i.unitLabel || 'عبوة',
+      unitPrice: Number(i.unitPrice) || 0,
+      quantity: Math.max(1, Math.floor(i.quantity)),
+    }));
+
+  const itemsCount = sanitized.reduce((sum, i) => sum + i.quantity, 0);
+  const subtotal = Number(
+    sanitized.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0).toFixed(2),
+  );
+
+  await setDoc(doc(firestoreDb, 'carts', owner.userId), {
+    userId: owner.userId,
+    customerName: owner.customerName,
+    customerPhone: formatLocalPhone(owner.customerPhone),
+    customerArea: owner.customerArea,
+    items: sanitized,
+    itemsCount,
+    subtotal,
+    updatedAt: new Date().toISOString(),
+  });
 }

@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { overviewKeys } from '@/features/overview/hooks/useOverview';
-import type { Order, OrderStatus } from '@/types/domain';
-import { fetchOrders, updateOrderStatus, type OrdersQueryParams } from '../api/ordersApi';
+import type { Order, OrderItem, OrderStatus } from '@/types/domain';
+import {
+  fetchOrders,
+  updateOrderItems,
+  updateOrderStatus,
+  type OrdersQueryParams,
+} from '../api/ordersApi';
 
 export const orderKeys = {
   all: ['orders'] as const,
@@ -33,6 +38,19 @@ export function useUpdateOrderStatus() {
       ctx?.previous.forEach(([key, data]) => qc.setQueryData(key, data));
     },
     onSettled: () => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: overviewKeys.all });
+    },
+  });
+}
+
+export function useUpdateOrderItems() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ orderId, items }: { orderId: string; items: OrderItem[] }) =>
+      updateOrderItems(orderId, items),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
       qc.invalidateQueries({ queryKey: overviewKeys.all });
     },

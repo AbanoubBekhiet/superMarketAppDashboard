@@ -1,5 +1,10 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
-import { normalizePhoneNumber, phoneToAuthEmail, sanitizePublicEmail } from '@/lib/phoneAuth';
+import {
+  formatLocalPhone,
+  normalizeStoredPhone,
+  phoneToAuthEmail,
+  sanitizePublicEmail,
+} from '@/lib/phoneAuth';
 import { createSecondaryAuthUser, firestoreDb } from '@/services/firebase/app';
 import { type FirestoreUserDoc } from '@/services/firebase/mappers';
 import { notifyCustomerAndPush, recordAuditLog } from '@/services/notifications/dispatcher';
@@ -11,7 +16,7 @@ export interface CreateSubAdminPayload {
   phone: string;
   email?: string | null;
   password: string;
-  department: string;
+  department?: string;
   permissionsNotes?: string;
 }
 
@@ -19,7 +24,7 @@ export interface UpdateSubAdminPayload {
   userId: string;
   fullName: string;
   phone: string;
-  department: string;
+  department?: string;
   permissionsNotes?: string;
 }
 
@@ -36,7 +41,7 @@ export async function fetchSubAdmins(): Promise<User[]> {
       id,
       firebaseUid: data.firebaseUid,
       name: data.fullName,
-      phone: data.phone ?? 'غير مسجل',
+      phone: formatLocalPhone(data.phone) || 'غير مسجل',
       email: sanitizePublicEmail(data.email),
       role: data.role,
       status: data.isActive ? 'active' : 'suspended',
@@ -50,8 +55,8 @@ export async function fetchSubAdmins(): Promise<User[]> {
 }
 
 export async function createSubAdmin(payload: CreateSubAdminPayload): Promise<{ id: string }> {
-  const normalizedPhone = normalizePhoneNumber(payload.phone);
-  const authEmail = phoneToAuthEmail(normalizedPhone);
+  const storedPhone = normalizeStoredPhone(payload.phone);
+  const authEmail = phoneToAuthEmail(payload.phone);
   const now = new Date().toISOString();
   const actor = useWebAuthStore.getState().user;
 
@@ -70,7 +75,7 @@ export async function createSubAdmin(payload: CreateSubAdminPayload): Promise<{ 
     id: uid,
     firebaseUid: uid,
     fullName: payload.fullName.trim(),
-    phone: normalizedPhone,
+    phone: storedPhone,
     email: payload.email?.trim() ? payload.email.trim() : null,
     avatarUrl: 'avatar-ahmed',
     role: 'sub_admin',
@@ -78,7 +83,7 @@ export async function createSubAdmin(payload: CreateSubAdminPayload): Promise<{ 
     area: 'الإسكندرية',
     adminProfile: {
       id: `ap-${uid.slice(0, 8)}`,
-      department: payload.department.trim(),
+      department: payload.department?.trim() || 'إدارة العمليات',
       permissionsNotes: payload.permissionsNotes?.trim() || null,
       createdByName: actor?.name ?? null,
     },
@@ -115,11 +120,14 @@ export async function updateSubAdmin(payload: UpdateSubAdminPayload): Promise<vo
   const current = snap.data() as FirestoreUserDoc;
   await updateDoc(ref, {
     fullName: payload.fullName.trim(),
-    phone: normalizePhoneNumber(payload.phone),
+    phone: normalizeStoredPhone(payload.phone),
     adminProfile: {
       id: current.adminProfile?.id ?? `ap-${payload.userId.slice(0, 8)}`,
-      department: payload.department.trim(),
-      permissionsNotes: payload.permissionsNotes?.trim() || null,
+      department: payload.department?.trim() || current.adminProfile?.department || 'إدارة العمليات',
+      permissionsNotes:
+        payload.permissionsNotes !== undefined
+          ? payload.permissionsNotes?.trim() || null
+          : current.adminProfile?.permissionsNotes ?? null,
       createdByName: current.adminProfile?.createdByName ?? null,
     },
     updatedAt: new Date().toISOString(),

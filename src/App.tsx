@@ -5,6 +5,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { Card } from '@/components/ui/Card';
 import { STRINGS } from '@/constants/strings';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { AreasPage } from '@/features/areas/pages/AreasPage';
 import { CategoriesPage } from '@/features/categories/pages/CategoriesPage';
 import { ActiveCartsPage } from '@/features/carts/pages/ActiveCartsPage';
 import { CustomersPage } from '@/features/customers/pages/CustomersPage';
@@ -153,6 +154,14 @@ export function App() {
           element={
             <ProtectedStaffRoute>
               <StoreSettingsPage />
+            </ProtectedStaffRoute>
+          }
+        />
+        <Route
+          path="/areas"
+          element={
+            <ProtectedStaffRoute>
+              <AreasPage />
             </ProtectedStaffRoute>
           }
         />

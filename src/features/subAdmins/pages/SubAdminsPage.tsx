@@ -34,15 +34,11 @@ const createSchema = z.object({
     .optional()
     .or(z.literal('')),
   password: z.string().min(8, STRINGS.subAdmins.newPasswordLabel),
-  department: z.string().trim().min(2, STRINGS.common.requiredField),
-  permissionsNotes: z.string().trim().optional(),
 });
 
 const editSchema = z.object({
   fullName: z.string().trim().min(2, STRINGS.common.requiredField),
   phone: z.string().trim().refine(isValidPhoneNumber, STRINGS.auth.phoneInvalid),
-  department: z.string().trim().min(2, STRINGS.common.requiredField),
-  permissionsNotes: z.string().trim().optional(),
 });
 
 type CreateFormValues = z.infer<typeof createSchema>;
@@ -70,8 +66,6 @@ export function SubAdminsPage() {
       phone: '',
       email: '',
       password: '',
-      department: 'إدارة العمليات والطلبات',
-      permissionsNotes: '',
     },
   });
 
@@ -110,8 +104,6 @@ export function SubAdminsPage() {
     editForm.reset({
       fullName: member.name,
       phone: member.phone === 'غير مسجل' ? '' : member.phone,
-      department: member.adminProfile?.department ?? 'إدارة العمليات',
-      permissionsNotes: member.adminProfile?.permissionsNotes ?? '',
     });
   };
 
@@ -166,9 +158,6 @@ export function SubAdminsPage() {
                       {STRINGS.subAdmins.columns.role}
                     </th>
                     <th className="py-md px-base font-title text-title-sm text-on-surface-muted text-start">
-                      {STRINGS.subAdmins.columns.department}
-                    </th>
-                    <th className="py-md px-base font-title text-title-sm text-on-surface-muted text-start">
                       {STRINGS.subAdmins.columns.status}
                     </th>
                     <th className="py-md px-base font-title text-title-sm text-on-surface-muted text-start">
@@ -198,9 +187,6 @@ export function SubAdminsPage() {
                               ? STRINGS.brand.adminRoleBadge
                               : STRINGS.brand.subAdminRoleBadge}
                           </Badge>
-                        </td>
-                        <td className="py-md px-base font-body text-body-md text-on-surface">
-                          {member.adminProfile?.department ?? '—'}
                         </td>
                         <td className="py-md px-base">
                           <Badge variant={member.isActive ? 'mint' : 'error'}>
@@ -294,15 +280,6 @@ export function SubAdminsPage() {
             error={createForm.formState.errors.password?.message}
             {...createForm.register('password')}
           />
-          <Input
-            label={STRINGS.subAdmins.departmentLabel}
-            error={createForm.formState.errors.department?.message}
-            {...createForm.register('department')}
-          />
-          <Input
-            label={STRINGS.subAdmins.notesLabel}
-            {...createForm.register('permissionsNotes')}
-          />
           <div className="flex items-center gap-sm pt-sm">
             <Button type="submit" variant="primary" size="lg" isLoading={isCreating}>
               {STRINGS.common.save}
@@ -340,12 +317,6 @@ export function SubAdminsPage() {
             error={editForm.formState.errors.phone?.message}
             {...editForm.register('phone')}
           />
-          <Input
-            label={STRINGS.subAdmins.departmentLabel}
-            error={editForm.formState.errors.department?.message}
-            {...editForm.register('department')}
-          />
-          <Input label={STRINGS.subAdmins.notesLabel} {...editForm.register('permissionsNotes')} />
           <div className="flex items-center gap-sm pt-sm">
             <Button type="submit" variant="primary" size="lg" isLoading={isUpdating}>
               {STRINGS.common.save}

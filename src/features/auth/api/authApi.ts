@@ -1,7 +1,7 @@
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { STRINGS } from '@/constants/strings';
-import { phoneToAuthEmail, sanitizePublicEmail } from '@/lib/phoneAuth';
+import { formatLocalPhone, phoneToAuthEmail, sanitizePublicEmail } from '@/lib/phoneAuth';
 import { firebaseAuth, firestoreDb } from '@/services/firebase/app';
 import type { AuthSession, UserRole } from '@/types/domain';
 
@@ -87,7 +87,7 @@ export async function loginAdmin(payload: LoginPayload): Promise<AuthSession> {
       id: credential.user.uid,
       firebaseUid: credential.user.uid,
       name: profile.fullName,
-      phone: profile.phone ?? payload.phone.trim(),
+      phone: formatLocalPhone(profile.phone ?? payload.phone.trim()),
       email: sanitizePublicEmail(profile.email ?? credential.user.email),
       role: profile.role,
       status: 'active',

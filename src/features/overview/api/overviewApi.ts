@@ -47,8 +47,19 @@ export async function fetchOverview(): Promise<DashboardOverview> {
       ...(d.data() as Omit<AuditLogRow, 'id'>),
     })) ?? [];
 
+  const now = new Date();
   const nonCancelledOrders = orders.filter((o) => o.status !== 'cancelled');
-  const totalRevenue = Number(nonCancelledOrders.reduce((acc, o) => acc + o.total, 0).toFixed(2));
+  const currentMonthOrders = nonCancelledOrders.filter((o) => {
+    const placed = new Date(o.placedAt);
+    return (
+      !Number.isNaN(placed.getTime()) &&
+      placed.getFullYear() === now.getFullYear() &&
+      placed.getMonth() === now.getMonth()
+    );
+  });
+  const totalRevenue = Number(
+    currentMonthOrders.reduce((acc, o) => acc + o.total, 0).toFixed(2),
+  );
   const activeOrders = orders.filter((o) =>
     ['pending', 'processing', 'on_the_way'].includes(o.status),
   );
@@ -65,7 +76,6 @@ export async function fetchOverview(): Promise<DashboardOverview> {
     (p) => (p.isActive ?? true) && (p.stockQuantity ?? 1000) <= (p.lowStockThreshold ?? 10),
   );
 
-  const now = new Date();
   const weeklyRevenue = Array.from({ length: 7 }).map((_, offsetFromEnd) => {
     const dayDate = new Date(now);
     dayDate.setDate(now.getDate() - (6 - offsetFromEnd));

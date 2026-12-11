@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { firestoreDb } from '@/services/firebase/app';
 import { notifyAllCustomersAndPush } from '@/services/notifications/dispatcher';
-import type { AppSettingItem, Banner, Coupon } from '@/types/domain';
+import type { AppSettingItem, Banner, Coupon, ServiceArea } from '@/types/domain';
 
 interface FirestoreCouponDoc {
   code: string;
@@ -199,15 +199,14 @@ const DEFAULT_STORE_SETTINGS: AppSettingItem[] = [
   { key: 'delivery_fee', value: '20', description: 'رسوم التوصيل القياسية بالجنيه' },
   { key: 'min_order_amount', value: '50', description: 'الحد الأدنى لقيمة الطلب' },
   { key: 'free_delivery_threshold', value: '450', description: 'التوصيل المجاني للطلبات الأعلى من' },
-  { key: 'support_phone', value: '+20 102 458 9120', description: 'رقم خدمة العملاء' },
-  { key: 'working_hours', value: 'يومياً من ٨ صباحاً حتى ١٢ منتصف الليل', description: 'ساعات العمل' },
+  { key: 'support_phone', value: '01024589120', description: 'رقم خدمة العملاء' },
 ];
 
 export async function fetchAppSettings(): Promise<AppSettingItem[]> {
   const snap = await getDocs(collection(firestoreDb, 'appSettings'));
   const items = snap.docs
     .map((d) => d.data() as { key?: string; value?: string; description?: string | null })
-    .filter((s) => Boolean(s.key) && s.key !== 'onesignal_app_id')
+    .filter((s) => Boolean(s.key) && s.key !== 'onesignal_app_id' && s.key !== 'working_hours')
     .map((s) => ({
       key: s.key!,
       value: s.value ?? '',
@@ -252,4 +251,74 @@ export async function sendBroadcastNotification(payload: {
   type: 'promotion' | 'system';
 }): Promise<{ ok: boolean; recipientsCount: number; pushOk: boolean; pushError?: string }> {
   return notifyAllCustomersAndPush(payload);
+}
+
+interface FirestoreAreaDoc {
+  name: string;
+  minItemsCount?: number;
+  minOrderTotal?: number;
+  isActive?: boolean;
+  deletedAt?: string | null;
+  createdAt?: string;
+}
+
+export interface UpsertServiceAreaPayload {
+  id?: string;
+  name: string;
+  minItemsCount?: number;
+  minOrderTotal?: number;
+}
+
+export async function fetchServiceAreas(): Promise<ServiceArea[]> {
+  const snap = await getDocs(collection(firestoreDb, 'areas'));
+  return snap.docs
+    .map((d) => ({ id: d.id, data: d.data() as FirestoreAreaDoc }))
+    .filter(({ data }) => !data.deletedAt && data.isActive !== false && Boolean(data.name?.trim()))
+    .map(({ id, data }) => ({
+      id,
+      name: data.name.trim(),
+      minItemsCount: Math.max(0, Math.floor(Number(data.minItemsCount ?? 0) || 0)),
+      minOrderTotal: Math.max(0, Number(data.minOrderTotal ?? 0) || 0),
+      isActive: data.isActive ?? true,
+      createdAt: data.createdAt,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+export async function createServiceArea(payload: UpsertServiceAreaPayload): Promise<void> {
+  const cleanName = payload.name.trim();
+  if (!cleanName) throw new Error('يرجى إدخال اسم المنطقة');
+  const minItemsCount = Math.max(0, Math.floor(Number(payload.minItemsCount ?? 0) || 0));
+  const minOrderTotal = Math.max(0, Number(payload.minOrderTotal ?? 0) || 0);
+  const now = new Date().toISOString();
+  await addDoc(collection(firestoreDb, 'areas'), {
+    name: cleanName,
+    minItemsCount,
+    minOrderTotal,
+    isActive: true,
+    deletedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+export async function updateServiceArea(payload: UpsertServiceAreaPayload & { id: string }): Promise<void> {
+  const cleanName = payload.name.trim();
+  if (!cleanName) throw new Error('يرجى إدخال اسم المنطقة');
+  const minItemsCount = Math.max(0, Math.floor(Number(payload.minItemsCount ?? 0) || 0));
+  const minOrderTotal = Math.max(0, Number(payload.minOrderTotal ?? 0) || 0);
+  await updateDoc(doc(firestoreDb, 'areas', payload.id), {
+    name: cleanName,
+    minItemsCount,
+    minOrderTotal,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteServiceArea(areaId: string): Promise<void> {
+  await updateDoc(doc(firestoreDb, 'areas', areaId), {
+    deletedAt: new Date().toISOString(),
+    isActive: false,
+    updatedAt: new Date().toISOString(),
+  });
 }

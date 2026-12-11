@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { User, UserAccountStatus } from '@/types/domain';
 import {
   deleteCustomer,
+  fetchCustomerDirectory,
   fetchCustomerOrders,
   fetchCustomers,
   updateCustomer,
@@ -12,6 +13,7 @@ import {
 
 export const customerKeys = {
   all: ['customers'] as const,
+  directory: ['customers', 'directory'] as const,
   list: (params: CustomersQueryParams) => ['customers', params] as const,
   orders: (customerId: string) => ['customers', customerId, 'orders'] as const,
 };
@@ -20,6 +22,15 @@ export function useCustomers(params: CustomersQueryParams = {}) {
   return useQuery({
     queryKey: customerKeys.list(params),
     queryFn: () => fetchCustomers(params),
+  });
+}
+
+export function useCustomerDirectory(enabled = true) {
+  return useQuery({
+    queryKey: customerKeys.directory,
+    queryFn: fetchCustomerDirectory,
+    enabled,
+    staleTime: 60_000,
   });
 }
 

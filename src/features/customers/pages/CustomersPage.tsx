@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { MapPin, Pencil, Trash2 } from 'lucide-react';
+import { Link2, LocateFixed, Map as MapIcon, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { legacyCreateColumnHelper, type LegacyColumnDef } from '@tanstack/react-table/legacy';
 import { useForm } from 'react-hook-form';
@@ -17,6 +17,7 @@ import { ResolvedAddressText } from '@/components/ui/ResolvedAddressText';
 import { Select } from '@/components/ui/Select';
 import { EmptyState, ErrorState } from '@/components/ui/StateViews';
 import { STRINGS } from '@/constants/strings';
+import { WebMapPickerModal } from '@/features/customers/components/WebMapPickerModal';
 import {
   useCustomerOrders,
   useCustomers,
@@ -24,15 +25,27 @@ import {
   useUpdateCustomer,
   useUpdateCustomerStatus,
 } from '@/features/customers/hooks/useCustomers';
+import { useServiceAreas } from '@/features/marketing/hooks/useMarketing';
+import { env } from '@/lib/env';
 import { formatCurrency, formatNumber, formatShortDate } from '@/lib/format';
+import { formatLatLngCoords, resolveGoogleMapsLocation } from '@/lib/geocoding';
 import { getImageUrl } from '@/lib/images';
 import { isValidPhoneNumber } from '@/lib/phoneAuth';
+import { firebaseAuth } from '@/services/firebase/app';
 import type { User } from '@/types/domain';
 
 const editCustomerSchema = z.object({
   fullName: z.string().trim().min(2, STRINGS.common.requiredField),
   phone: z.string().trim().refine(isValidPhoneNumber, STRINGS.auth.phoneInvalid),
   area: z.string().trim().min(2, STRINGS.common.requiredField),
+  storeName: z.string().optional(),
+  manualAddress: z.string().optional(),
+  newPassword: z
+    .string()
+    .optional()
+    .refine((val) => !val || val.trim().length === 0 || val.trim().length >= 6, {
+      message: STRINGS.auth.passwordMin,
+    }),
 });
 
 type EditCustomerValues = z.infer<typeof editCustomerSchema>;
@@ -46,12 +59,19 @@ export function CustomersPage() {
   const [editingCustomer, setEditingCustomer] = useState<User | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState<User | null>(null);
 
+  const [editCoords, setEditCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [mapsLink, setMapsLink] = useState('');
+  const [resolvingLink, setResolvingLink] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+
   const {
     data: customers = [],
     isLoading,
     isError,
     refetch,
   } = useCustomers({ status: statusFilter, search });
+  const { data: serviceAreas = [] } = useServiceAreas();
 
   const { data: customerOrders = [], isLoading: isOrdersLoading } = useCustomerOrders(
     selectedCustomer?.id ?? null,
@@ -73,17 +93,81 @@ export function CustomersPage() {
 
   const openEditModal = (customer: User) => {
     setEditingCustomer(customer);
+    setMapsLink('');
+    setEditCoords(
+      customer.latitude != null && customer.longitude != null
+        ? { latitude: customer.latitude, longitude: customer.longitude }
+        : null,
+    );
     editForm.reset({
       fullName: customer.name,
       phone: customer.phone === 'غير مسجل' ? '' : customer.phone,
       area: customer.area,
+      storeName: customer.storeName ?? '',
+      manualAddress: customer.manualAddress ?? '',
+      newPassword: '',
     });
+  };
+
+  const handleDetectCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('المتصفح لا يدعم تحديد الموقع الحالي');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setEditCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        setLocating(false);
+        toast.success('تم تحديد الموقع الحالي بنجاح');
+      },
+      () => {
+        setLocating(false);
+        toast.error('تعذر الحصول على الموقع الحالي من المتصفح');
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  };
+
+  const handleResolveMapsLink = async () => {
+    if (!mapsLink.trim()) {
+      toast.error('أدخل رابط خرائط جوجل أولاً');
+      return;
+    }
+    setResolvingLink(true);
+    try {
+      const idToken = (await firebaseAuth.currentUser?.getIdToken().catch(() => null)) ?? null;
+      const coords = await resolveGoogleMapsLocation({
+        url: mapsLink.trim(),
+        workerBaseUrl: env.r2UploadUrl,
+        idToken,
+      });
+      setEditCoords(coords);
+      toast.success('تم استخراج الموقع من الرابط بنجاح');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر قراءة الرابط';
+      toast.error(msg);
+    } finally {
+      setResolvingLink(false);
+    }
   };
 
   const handleSaveEdit = async (values: EditCustomerValues) => {
     if (!editingCustomer) return;
     try {
-      await updateCustomerMutate({ id: editingCustomer.id, payload: values });
+      await updateCustomerMutate({
+        id: editingCustomer.id,
+        payload: {
+          fullName: values.fullName,
+          phone: values.phone,
+          area: values.area,
+          storeName: values.storeName?.trim() || null,
+          manualAddress: values.manualAddress?.trim() || null,
+          latitude: editCoords?.latitude ?? null,
+          longitude: editCoords?.longitude ?? null,
+          ...(values.newPassword?.trim() ? { newPassword: values.newPassword.trim() } : {}),
+        },
+      });
       toast.success(STRINGS.customers.updatedToast);
       setEditingCustomer(null);
     } catch (err) {
@@ -106,6 +190,15 @@ export function CustomersPage() {
       toast.error(msg || STRINGS.common.errorMessage);
     }
   };
+
+  const areaOptions = useMemo(() => {
+    const opts = serviceAreas.map((a) => ({ value: a.name, label: a.name }));
+    const currentArea = editingCustomer?.area?.trim();
+    if (currentArea && !opts.some((o) => o.value === currentArea)) {
+      opts.unshift({ value: currentArea, label: currentArea });
+    }
+    return opts;
+  }, [editingCustomer?.area, serviceAreas]);
 
   const columns = useMemo(
     () =>
@@ -134,7 +227,12 @@ export function CustomersPage() {
                     {customer.name.charAt(0)}
                   </div>
                 )}
-                <span className="font-title text-title-sm text-on-surface">{customer.name}</span>
+                <div className="flex flex-col">
+                  <span className="font-title text-title-sm text-on-surface">{customer.name}</span>
+                  {customer.storeName ? (
+                    <span className="font-body text-body-sm text-primary">{customer.storeName}</span>
+                  ) : null}
+                </div>
               </div>
             );
           },
@@ -155,11 +253,20 @@ export function CustomersPage() {
           cell: (info) => {
             const customer = info.row.original;
             return (
-              <ResolvedAddressText
-                latitude={customer.latitude}
-                longitude={customer.longitude}
-                fallback={info.getValue()}
-              />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-title text-body-sm text-on-surface">{info.getValue()}</span>
+                {customer.manualAddress ? (
+                  <span className="font-body text-body-sm text-on-surface-subtle">
+                    {customer.manualAddress}
+                  </span>
+                ) : (
+                  <ResolvedAddressText
+                    latitude={customer.latitude}
+                    longitude={customer.longitude}
+                    fallback=""
+                  />
+                )}
+              </div>
             );
           },
         }),
@@ -249,6 +356,8 @@ export function CustomersPage() {
     [],
   );
 
+  const editCoordsText = formatLatLngCoords(editCoords?.latitude, editCoords?.longitude);
+
   return (
     <AdminLayout
       title={STRINGS.customers.pageTitle}
@@ -289,30 +398,124 @@ export function CustomersPage() {
         open={editingCustomer !== null}
         onClose={() => setEditingCustomer(null)}
         title={STRINGS.customers.editModalTitle}
-        maxWidthClass="max-w-md"
+        maxWidthClass="max-w-lg"
       >
         <form
           onSubmit={editForm.handleSubmit(handleSaveEdit)}
           className="flex flex-col gap-md"
           noValidate
         >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            <Input
+              label={STRINGS.customers.nameLabel}
+              error={editForm.formState.errors.fullName?.message}
+              {...editForm.register('fullName')}
+            />
+            <Input
+              label={STRINGS.customers.phoneLabel}
+              type="tel"
+              dir="ltr"
+              error={editForm.formState.errors.phone?.message}
+              {...editForm.register('phone')}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            <Input
+              label="اسم المحل"
+              placeholder="مثال: سوبر ماركت النور"
+              {...editForm.register('storeName')}
+            />
+            {areaOptions.length > 0 ? (
+              <Select
+                label={STRINGS.customers.areaLabel}
+                options={areaOptions}
+                error={editForm.formState.errors.area?.message}
+                {...editForm.register('area')}
+              />
+            ) : (
+              <Input
+                label={STRINGS.customers.areaLabel}
+                error={editForm.formState.errors.area?.message}
+                {...editForm.register('area')}
+              />
+            )}
+          </div>
+
           <Input
-            label={STRINGS.customers.nameLabel}
-            error={editForm.formState.errors.fullName?.message}
-            {...editForm.register('fullName')}
+            label="العنوان المكتوب بالإيد"
+            placeholder="الشارع، رقم العمارة، علامة مميزة"
+            {...editForm.register('manualAddress')}
           />
+
+          {/* Location Picker Section */}
+          <div className="p-md rounded-lg bg-surface border border-outline-subtle flex flex-col gap-sm">
+            <div className="flex items-center justify-between gap-sm flex-wrap">
+              <span className="font-label text-label-md text-on-surface">موقع العميل</span>
+              {editCoordsText ? (
+                <span dir="ltr" className="font-body text-body-sm text-primary tabular-nums">
+                  {editCoordsText}
+                </span>
+              ) : (
+                <span className="font-body text-body-sm text-on-surface-subtle">
+                  غير محدد
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-sm flex-wrap">
+              <Button
+                type="button"
+                variant="mint-outline"
+                size="sm"
+                isLoading={locating}
+                onClick={handleDetectCurrentLocation}
+              >
+                <LocateFixed className="w-4 h-4" aria-hidden="true" />
+                <span>تحديد الموقع الحالي</span>
+              </Button>
+              <Button
+                type="button"
+                variant="mint"
+                size="sm"
+                onClick={() => setMapModalOpen(true)}
+              >
+                <MapIcon className="w-4 h-4" aria-hidden="true" />
+                <span>اختيار من الخريطة</span>
+              </Button>
+            </div>
+
+            <div className="flex items-end gap-xs">
+              <div className="flex-1">
+                <Input
+                  label="أو لصق رابط خرائط جوجل"
+                  placeholder="https://maps.google.com/..."
+                  dir="ltr"
+                  value={mapsLink}
+                  onChange={(e) => setMapsLink(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                isLoading={resolvingLink}
+                onClick={handleResolveMapsLink}
+              >
+                <Link2 className="w-4 h-4" aria-hidden="true" />
+                <span>استخراج</span>
+              </Button>
+            </div>
+          </div>
+
           <Input
-            label={STRINGS.customers.phoneLabel}
-            type="tel"
-            dir="ltr"
-            error={editForm.formState.errors.phone?.message}
-            {...editForm.register('phone')}
+            label="كلمة المرور الجديدة (اختياري)"
+            type="password"
+            placeholder="اتركه فارغاً إذا لا تريد تغييره"
+            error={editForm.formState.errors.newPassword?.message}
+            {...editForm.register('newPassword')}
           />
-          <Input
-            label={STRINGS.customers.areaLabel}
-            error={editForm.formState.errors.area?.message}
-            {...editForm.register('area')}
-          />
+
           <div className="flex items-center gap-sm pt-sm">
             <Button type="submit" variant="primary" size="lg" isLoading={isSavingEdit} className="flex-1">
               {STRINGS.common.save}
@@ -328,6 +531,17 @@ export function CustomersPage() {
           </div>
         </form>
       </Modal>
+
+      <WebMapPickerModal
+        open={mapModalOpen}
+        initialLatitude={editCoords?.latitude}
+        initialLongitude={editCoords?.longitude}
+        onClose={() => setMapModalOpen(false)}
+        onConfirm={(coords) => {
+          setEditCoords(coords);
+          toast.success('تم تحديد الموقع من الخريطة بنجاح');
+        }}
+      />
 
       {/* Delete Customer Confirm Modal */}
       <ConfirmModal
@@ -358,7 +572,13 @@ export function CustomersPage() {
               <div className="flex flex-col gap-xs">
                 <span className="font-body text-body-sm text-on-surface-muted">
                   {selectedCustomer.area}
+                  {selectedCustomer.storeName ? ` • ${selectedCustomer.storeName}` : ''}
                 </span>
+                {selectedCustomer.manualAddress ? (
+                  <span className="font-body text-body-sm text-on-surface">
+                    {selectedCustomer.manualAddress}
+                  </span>
+                ) : null}
                 <span dir="ltr" className="font-body text-body-md text-on-surface tabular-nums">
                   {selectedCustomer.phone}
                 </span>

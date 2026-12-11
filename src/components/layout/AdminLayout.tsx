@@ -5,6 +5,7 @@ import {
   FolderTree,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   Package,
   ReceiptText,
@@ -52,6 +53,7 @@ const STAFF_NAV_ITEMS = [
   { to: '/offers', label: STRINGS.sidebar.offers, icon: Tag, adminOnly: false },
   { to: '/coupons', label: STRINGS.sidebar.coupons, icon: TicketPercent, adminOnly: false },
   { to: '/notifications', label: STRINGS.sidebar.notifications, icon: BellRing, adminOnly: false },
+  { to: '/areas', label: 'المناطق', icon: MapPin, adminOnly: false },
   { to: '/store-settings', label: STRINGS.sidebar.storeSettings, icon: Settings, adminOnly: false },
   { to: '/sub-admins', label: STRINGS.sidebar.subAdmins, icon: ShieldCheck, adminOnly: true },
 ] as const;

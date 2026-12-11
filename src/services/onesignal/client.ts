@@ -90,10 +90,26 @@ export async function saveOneSignalConfig(restApiKey: string, appId?: string): P
   );
 }
 
+function buildAndroidIconFields(): Record<string, unknown> {
+  const baseUrl = env.r2UploadUrl.trim().replace(/\/+$/, '');
+  return {
+    small_icon: 'ic_stat_onesignal_default',
+    large_icon: baseUrl ? `${baseUrl}/branding/app-logo.png` : 'ic_onesignal_large_icon_default',
+    android_accent_color: 'FF5C7057',
+    priority: 10,
+    android_visibility: 1,
+    ttl: 86400,
+  };
+}
+
 async function postOneSignalNotification(
   restApiKey: string,
   payload: Record<string, unknown>,
 ): Promise<{ ok: boolean; id?: string; recipients?: number; errorMessage?: string }> {
+  const enrichedPayload = {
+    ...buildAndroidIconFields(),
+    ...payload,
+  };
   const sendWithScheme = async (scheme: 'Key' | 'Basic') => {
     const res = await fetch('https://api.onesignal.com/notifications', {
       method: 'POST',
@@ -101,7 +117,7 @@ async function postOneSignalNotification(
         'Content-Type': 'application/json',
         Authorization: `${scheme} ${restApiKey}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(enrichedPayload),
     });
     const json = (await res.json().catch(() => null)) as {
       id?: string;

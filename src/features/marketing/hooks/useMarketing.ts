@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  createServiceArea,
   deleteBanner,
   deleteCoupon,
+  deleteServiceArea,
   fetchAppSettings,
   fetchBanners,
   fetchCoupons,
+  fetchServiceAreas,
   sendBroadcastNotification,
   updateAppSettings,
+  updateServiceArea,
   upsertBanner,
   upsertCoupon,
 } from '../api/marketingApi';
@@ -15,6 +19,7 @@ export const marketingKeys = {
   coupons: ['coupons'] as const,
   banners: ['banners'] as const,
   settings: ['app-settings'] as const,
+  areas: ['service-areas'] as const,
 };
 
 export function useCoupons() {
@@ -71,4 +76,32 @@ export function useUpdateAppSettings() {
 
 export function useSendBroadcast() {
   return useMutation({ mutationFn: sendBroadcastNotification });
+}
+
+export function useServiceAreas() {
+  return useQuery({ queryKey: marketingKeys.areas, queryFn: fetchServiceAreas });
+}
+
+export function useCreateServiceArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createServiceArea,
+    onSuccess: () => qc.invalidateQueries({ queryKey: marketingKeys.areas }),
+  });
+}
+
+export function useUpdateServiceArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: updateServiceArea,
+    onSuccess: () => qc.invalidateQueries({ queryKey: marketingKeys.areas }),
+  });
+}
+
+export function useDeleteServiceArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteServiceArea,
+    onSuccess: () => qc.invalidateQueries({ queryKey: marketingKeys.areas }),
+  });
 }
